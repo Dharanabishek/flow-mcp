@@ -233,6 +233,25 @@ async function collectAssetUrls(
   return rawUrls.filter(isGeneratedAssetUrl);
 }
 
+async function fetchAssetBuffer(page: Page, assetUrl: string): Promise<Buffer> {
+  if (assetUrl.startsWith("blob:")) {
+    const bytes = await page.evaluate(async (url) => {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`Failed to fetch blob asset (${res.status})`);
+      }
+      return Array.from(new Uint8Array(await res.arrayBuffer()));
+    }, assetUrl);
+    return Buffer.from(bytes);
+  }
+
+  const res = await page.context().request.get(assetUrl);
+  if (!res.ok()) {
+    throw new Error(`Failed to fetch asset (${res.status()})`);
+  }
+  return await res.body();
+}
+
 async function saveUrlFromPage(
   page: Page,
   assetUrl: string,
@@ -243,17 +262,8 @@ async function saveUrlFromPage(
   mkdirSync(outputDir, { recursive: true });
   const filename = `flow-${Date.now()}-${index + 1}.${ext}`;
   const outPath = resolve(join(outputDir, filename));
-
-  const bytes = await page.evaluate(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch asset (${res.status})`);
-    }
-    const buf = await res.arrayBuffer();
-    return Array.from(new Uint8Array(buf));
-  }, assetUrl);
-
-  writeFileSync(outPath, Buffer.from(bytes));
+  const buf = await fetchAssetBuffer(page, assetUrl);
+  writeFileSync(outPath, buf);
   return outPath;
 }
 
@@ -339,15 +349,8 @@ export async function downloadAsset(
   const targetName = filename || `flow-asset-${Date.now()}.bin`;
   const savedPath = resolve(join(dir, targetName));
 
-  const bytes = await page.evaluate(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    return Array.from(new Uint8Array(await res.arrayBuffer()));
-  }, assetUrl);
-
-  writeFileSync(savedPath, Buffer.from(bytes));
+  const buf = await fetchAssetBuffer(page, assetUrl);
+  writeFileSync(savedPath, buf);
   return { savedPath };
 }
 
