@@ -110,55 +110,110 @@ export async function createProject(name?: string): Promise<{
   };
 }
 
+async function ensureDirectPromptMode(page: Page): Promise<void> {
+  const trigger = page.locator("button[aria-label='Settings trigger']:visible").first();
+  if (await trigger.isVisible().catch(() => false)) {
+    return;
+  }
+
+  const closePanel = page.locator("button[aria-label='Close']:visible").first();
+  if (await closePanel.isVisible().catch(() => false)) {
+    await closePanel.click().catch(() => {});
+    await page.waitForTimeout(400);
+  }
+
+  if (!(await trigger.isVisible().catch(() => false))) {
+    const agentBtn = page.locator("button[aria-label='Flow Agent']:visible").first();
+    if (await agentBtn.isVisible().catch(() => false)) {
+      await agentBtn.click().catch(() => {});
+      await page.waitForTimeout(600);
+    }
+  }
+}
+
 async function selectModeAndAspect(
   page: Page,
   mode: "video" | "image",
   aspectRatio?: string,
 ): Promise<void> {
-  const modePattern =
-    mode === "video" ? /video|frames to video|text to video/i : /image|create image/i;
-  const modeButton = page.getByRole("button", { name: modePattern }).first();
-  if (await modeButton.isVisible().catch(() => false)) {
-    await modeButton.click().catch(() => {});
-  }
+  await ensureDirectPromptMode(page);
 
-  if (aspectRatio) {
-    const ratioButton = page
-      .getByRole("button", { name: new RegExp(aspectRatio, "i") })
+  const trigger = page.locator("button[aria-label='Settings trigger']:visible").first();
+  if (await trigger.isVisible().catch(() => false)) {
+    await trigger.click();
+    await page.waitForTimeout(400);
+
+    const modeRadio = page
+      .locator("button[role='radio']:visible")
+      .filter({ hasText: mode === "video" ? /\bVideo\b/i : /\bImage\b/i })
       .first();
-    if (await ratioButton.isVisible().catch(() => false)) {
-      await ratioButton.click().catch(() => {});
+    if (await modeRadio.isVisible().catch(() => false)) {
+      await modeRadio.click();
+      await page.waitForTimeout(300);
     }
+
+    if (aspectRatio) {
+      const ratioDropdown = page
+        .locator("button[aria-label^='Aspect ratio:']:visible")
+        .first();
+      const currentAria = (await ratioDropdown.getAttribute("aria-label").catch(() => "")) ?? "";
+      if (
+        (await ratioDropdown.isVisible().catch(() => false)) &&
+        !currentAria.includes(aspectRatio)
+      ) {
+        await ratioDropdown.click();
+        await page.waitForTimeout(300);
+        const ratioOption = page
+          .locator("[role='menuitem']:visible, [role='option']:visible, button:visible")
+          .filter({ hasText: aspectRatio })
+          .last();
+        if (await ratioOption.isVisible().catch(() => false)) {
+          await ratioOption.click();
+          await page.waitForTimeout(300);
+        }
+      }
+    }
+
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(200);
   }
+}
+
+function isGeneratedAssetUrl(url: string): boolean {
+  if (!url || (!url.startsWith("http") && !url.startsWith("blob:"))) {
+    return false;
+  }
+  if (url.includes("www.gstatic.com/") || url.includes("fonts.gstatic.com/")) {
+    return false;
+  }
+  return true;
 }
 
 async function collectAssetUrls(
   page: Page,
   mode: "video" | "image",
 ): Promise<string[]> {
-  return page.evaluate((targetMode) => {
+  const rawUrls = await page.evaluate((targetMode) => {
     const urls = new Set<string>();
     if (targetMode === "video") {
       for (const el of document.querySelectorAll("video, video source")) {
         const src = (el as HTMLVideoElement | HTMLSourceElement).src;
-        if (src && (src.startsWith("http") || src.startsWith("blob:"))) {
+        if (src) {
           urls.add(src);
         }
       }
     } else {
       for (const el of document.querySelectorAll("img")) {
         const img = el as HTMLImageElement;
-        if (
-          img.src &&
-          img.naturalWidth >= 256 &&
-          (img.src.startsWith("http") || img.src.startsWith("blob:"))
-        ) {
+        if (img.src && img.naturalWidth >= 256) {
           urls.add(img.src);
         }
       }
     }
     return Array.from(urls);
   }, mode);
+
+  return rawUrls.filter(isGeneratedAssetUrl);
 }
 
 async function saveUrlFromPage(
@@ -197,7 +252,9 @@ export async function generateMedia(
   const beforeUrls = new Set(await collectAssetUrls(page, options.mode));
 
   const promptBox = page
-    .locator("textarea, [contenteditable='true'][role='textbox']")
+    .locator(
+      "div[role='textbox'][contenteditable='true'][aria-label*='create' i]:visible, div[role='textbox'][contenteditable='true']:visible, textarea:visible",
+    )
     .first();
   if (!(await promptBox.isVisible().catch(() => false))) {
     throw new Error(
@@ -209,8 +266,8 @@ export async function generateMedia(
   await promptBox.fill(options.prompt);
 
   const submitBtn = page
-    .getByRole("button", { name: /generate|create|send|arrow_forward/i })
-    .last();
+    .locator("button[aria-label='Start generation']:visible")
+    .first();
   if (await submitBtn.isVisible().catch(() => false)) {
     await submitBtn.click();
   } else {
