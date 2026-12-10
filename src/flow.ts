@@ -198,6 +198,18 @@ async function collectAssetUrls(
   page: Page,
   mode: "video" | "image",
 ): Promise<string[]> {
+  if (mode === "video") {
+    const thumbs = page.locator("img[src*='flow.google.com/asb/']");
+    const thumbCount = await thumbs.count().catch(() => 0);
+    for (let i = 0; i < Math.min(thumbCount, 6); i += 1) {
+      const src = await thumbs.nth(i).getAttribute("src").catch(() => "");
+      if (src && !src.includes("=s1600-rw")) {
+        await thumbs.nth(i).hover().catch(() => {});
+        await page.waitForTimeout(400);
+      }
+    }
+  }
+
   const rawUrls = await page.evaluate((targetMode) => {
     const urls = new Set<string>();
     if (targetMode === "video") {
