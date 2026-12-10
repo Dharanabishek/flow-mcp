@@ -111,19 +111,28 @@ export async function createProject(name?: string): Promise<{
 }
 
 async function ensureDirectPromptMode(page: Page): Promise<void> {
-  const trigger = page.locator("button[aria-label='Settings trigger']:visible").first();
+  const trigger = page
+    .locator("button[aria-label='Settings trigger']")
+    .locator("visible=true")
+    .first();
   if (await trigger.isVisible().catch(() => false)) {
     return;
   }
 
-  const closePanel = page.locator("button[aria-label='Close']:visible").first();
+  const closePanel = page
+    .locator("button[aria-label='Close']")
+    .locator("visible=true")
+    .first();
   if (await closePanel.isVisible().catch(() => false)) {
     await closePanel.click().catch(() => {});
     await page.waitForTimeout(400);
   }
 
   if (!(await trigger.isVisible().catch(() => false))) {
-    const agentBtn = page.locator("button[aria-label='Flow Agent']:visible").first();
+    const agentBtn = page
+      .locator("button[aria-label='Flow Agent']")
+      .locator("visible=true")
+      .first();
     if (await agentBtn.isVisible().catch(() => false)) {
       await agentBtn.click().catch(() => {});
       await page.waitForTimeout(600);
@@ -138,13 +147,17 @@ async function selectModeAndAspect(
 ): Promise<void> {
   await ensureDirectPromptMode(page);
 
-  const trigger = page.locator("button[aria-label='Settings trigger']:visible").first();
+  const trigger = page
+    .locator("button[aria-label='Settings trigger']")
+    .locator("visible=true")
+    .first();
   if (await trigger.isVisible().catch(() => false)) {
     await trigger.click();
     await page.waitForTimeout(400);
 
     const modeRadio = page
-      .locator("button[role='radio']:visible")
+      .locator("button[role='radio']")
+      .locator("visible=true")
       .filter({ hasText: mode === "video" ? /\bVideo\b/i : /\bImage\b/i })
       .first();
     if (await modeRadio.isVisible().catch(() => false)) {
@@ -154,7 +167,8 @@ async function selectModeAndAspect(
 
     if (aspectRatio) {
       const ratioDropdown = page
-        .locator("button[aria-label^='Aspect ratio:']:visible")
+        .locator("button[aria-label^='Aspect ratio:']")
+        .locator("visible=true")
         .first();
       const currentAria = (await ratioDropdown.getAttribute("aria-label").catch(() => "")) ?? "";
       if (
@@ -164,7 +178,8 @@ async function selectModeAndAspect(
         await ratioDropdown.click();
         await page.waitForTimeout(300);
         const ratioOption = page
-          .locator("[role='menuitem']:visible, [role='option']:visible, button:visible")
+          .locator("[role='menuitem'], [role='option'], button")
+          .locator("visible=true")
           .filter({ hasText: aspectRatio })
           .last();
         if (await ratioOption.isVisible().catch(() => false)) {
@@ -252,9 +267,8 @@ export async function generateMedia(
   const beforeUrls = new Set(await collectAssetUrls(page, options.mode));
 
   const promptBox = page
-    .locator(
-      "div[role='textbox'][contenteditable='true'][aria-label*='create' i]:visible, div[role='textbox'][contenteditable='true']:visible, textarea:visible",
-    )
+    .locator("div[role='textbox'][contenteditable='true']")
+    .locator("visible=true")
     .first();
   if (!(await promptBox.isVisible().catch(() => false))) {
     throw new Error(
@@ -266,7 +280,8 @@ export async function generateMedia(
   await promptBox.fill(options.prompt);
 
   const submitBtn = page
-    .locator("button[aria-label='Start generation']:visible")
+    .locator("button[aria-label='Start generation']")
+    .locator("visible=true")
     .first();
   if (await submitBtn.isVisible().catch(() => false)) {
     await submitBtn.click();
