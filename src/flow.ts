@@ -111,28 +111,25 @@ export async function createProject(name?: string): Promise<{
 }
 
 async function ensureDirectPromptMode(page: Page): Promise<void> {
-  const trigger = page
-    .locator("button[aria-label='Settings trigger']")
-    .locator("visible=true")
-    .first();
+  await page
+    .locator("div[role='textbox'][contenteditable='true'], button[aria-label='Flow Agent']")
+    .first()
+    .waitFor({ state: "visible", timeout: 15000 })
+    .catch(() => {});
+
+  const trigger = page.getByRole("button", { name: "Settings trigger" }).last();
   if (await trigger.isVisible().catch(() => false)) {
     return;
   }
 
-  const closePanel = page
-    .locator("button[aria-label='Close']")
-    .locator("visible=true")
-    .first();
+  const closePanel = page.getByRole("button", { name: "Close" }).last();
   if (await closePanel.isVisible().catch(() => false)) {
     await closePanel.click().catch(() => {});
     await page.waitForTimeout(400);
   }
 
   if (!(await trigger.isVisible().catch(() => false))) {
-    const agentBtn = page
-      .locator("button[aria-label='Flow Agent']")
-      .locator("visible=true")
-      .first();
+    const agentBtn = page.getByRole("button", { name: "Flow Agent" }).last();
     if (await agentBtn.isVisible().catch(() => false)) {
       await agentBtn.click().catch(() => {});
       await page.waitForTimeout(600);
@@ -147,18 +144,13 @@ async function selectModeAndAspect(
 ): Promise<void> {
   await ensureDirectPromptMode(page);
 
-  const trigger = page
-    .locator("button[aria-label='Settings trigger']")
-    .locator("visible=true")
-    .first();
+  const trigger = page.getByRole("button", { name: "Settings trigger" }).last();
   if (await trigger.isVisible().catch(() => false)) {
     await trigger.click();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(500);
 
     const modeRadio = page
-      .locator("button[role='radio']")
-      .locator("visible=true")
-      .filter({ hasText: mode === "video" ? /\bVideo\b/i : /\bImage\b/i })
+      .getByRole("radio", { name: mode === "video" ? /Video/i : /Image/i })
       .first();
     if (await modeRadio.isVisible().catch(() => false)) {
       await modeRadio.click();
@@ -168,8 +160,7 @@ async function selectModeAndAspect(
     if (aspectRatio) {
       const ratioDropdown = page
         .locator("button[aria-label^='Aspect ratio:']")
-        .locator("visible=true")
-        .first();
+        .last();
       const currentAria = (await ratioDropdown.getAttribute("aria-label").catch(() => "")) ?? "";
       if (
         (await ratioDropdown.isVisible().catch(() => false)) &&
@@ -178,10 +169,9 @@ async function selectModeAndAspect(
         await ratioDropdown.click();
         await page.waitForTimeout(300);
         const ratioOption = page
-          .locator("[role='menuitem'], [role='option'], button")
-          .locator("visible=true")
-          .filter({ hasText: aspectRatio })
-          .last();
+          .getByRole("menuitem", { name: new RegExp(aspectRatio, "i") })
+          .or(page.getByRole("option", { name: new RegExp(aspectRatio, "i") }))
+          .first();
         if (await ratioOption.isVisible().catch(() => false)) {
           await ratioOption.click();
           await page.waitForTimeout(300);
@@ -190,7 +180,7 @@ async function selectModeAndAspect(
     }
 
     await page.keyboard.press("Escape").catch(() => {});
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(300);
   }
 }
 
@@ -268,8 +258,8 @@ export async function generateMedia(
 
   const promptBox = page
     .locator("div[role='textbox'][contenteditable='true']")
-    .locator("visible=true")
-    .first();
+    .last();
+  await promptBox.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
   if (!(await promptBox.isVisible().catch(() => false))) {
     throw new Error(
       "Could not locate the Google Flow prompt input on the current page. Run `flow_inspect_page` to inspect visible controls.",
@@ -280,9 +270,8 @@ export async function generateMedia(
   await promptBox.fill(options.prompt);
 
   const submitBtn = page
-    .locator("button[aria-label='Start generation']")
-    .locator("visible=true")
-    .first();
+    .getByRole("button", { name: "Start generation" })
+    .last();
   if (await submitBtn.isVisible().catch(() => false)) {
     await submitBtn.click();
   } else {
